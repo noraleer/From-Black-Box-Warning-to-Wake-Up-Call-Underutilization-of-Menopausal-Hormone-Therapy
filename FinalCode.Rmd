@@ -1,0 +1,1637 @@
+---
+title: "Full Code"
+author: "Nora Lee Reinhardt"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+Load in libraries
+
+```{r}
+library(tidyverse)
+library(lubridate)
+library(knitr)
+library(genzplyr)
+library(car)
+library(broom)
+library(purrr)
+library(janitor)
+library(kableExtra)
+library(gtsummary)
+library(dplyr)
+library(tidyr)
+library(gt)
+```
+
+Load in data (This is private data)
+
+```{r}
+enc <- read_csv("S:\\219374\\irb_219374_clean_enc.csv")
+
+dx <- read_csv("S:\\219374\\irb_219374_data_given_enc_dx_09302025.csv")
+
+list <- read_csv("S:\\219374\\irb_219374_data_given_non_uti_list_10272025.csv")
+
+
+nondx <- read_csv("S:\\219374\\irb_219374_data_given_non_uti_hsp_dx_10272025.csv")
+```
+
+Each encounter could be anything so we matched with DX codes and then filtered to keep only uti encounters for the UTI group
+
+```{r}
+dx <- dx %>% select(hsp_account_id,dx_code) 
+dxuti <- dx %>% filter(dx_code %in% c("599.0", "N39.0")) #These are the dx codes for uti
+
+
+encfilter <- enc %>% distinct(hsp_account_id, .keep_all = TRUE) 
+
+encfilter <- encfilter %>% mutate(adm_date_time = as.Date(adm_date_time))
+
+
+encfilter <- encfilter %>% mutate(disch_date_time = as.Date(disch_date_time))
+
+
+dxuti <- dxuti %>% distinct(hsp_account_id, dx_code)
+
+
+utienc <- left_join(encfilter, dxuti, by = "hsp_account_id") #Adding DX codes
+
+
+#there are 4 patients that have both a icd10 and icd9 
+#205423300089, 110156000244, 25542900145, 152336700263
+
+
+duplicates <- utienc %>% filter(duplicated(hsp_account_id)) 
+
+utienc <- utienc %>% distinct(hsp_account_id, .keep_all = TRUE)
+
+utienc <- utienc %>% mutate(uti = 1) #adding uti flag
+
+utienc <- utienc %>% filter(!is.na(dx_code)) %>% filter(!is.na(hsp_account_id))
+
+utienc <- utienc %>% select(-dx_code)
+
+utienc <- utienc %>% distinct(hsp_account_id, .keep_all = TRUE)
+
+utienc <- utienc %>% 
+  mutate(hrt = case_when(is.na(first_hrt) ~ 0, .default = 1
+  ))
+```
+
+
+```{r}
+utienc <- utienc %>% #Creating HRT Type
+      mutate(hrttype = case_when(
+        systemic_hrt == 1 ~ "systemic",
+        local_hrt == 1 ~ "local",
+        unknown_type_hrt == 1 ~ "unknown",
+        combo_hrt == 1 ~ "combo",
+        TRUE ~ NA 
+      ))
+```
+
+```{r}
+hrtlist <- list %>% 
+  mutate(hrt = case_when(is.na(first_hrt) ~ "0", .default = "1"
+  )) #adding hrt flag for non uti patients
+
+hrtlist <- hrtlist %>% 
+  distinct(mrn, .keep_all = TRUE)
+
+hrtlist <- hrtlist %>%
+      mutate(hrttype = case_when(
+        systemic_hrt == 1 ~ "systemic",
+        local_hrt == 1 ~ "local",
+        unknown_type_hrt == 1 ~ "unknown",
+        combo_hrt == 1 ~ "combo",
+        TRUE ~ NA 
+      )) #creating hrttype variable
+
+hrtencnouti <- hrtlist %>% mutate(uti = 0) #adding uti flag
+
+
+encnouti <- hrtencnouti %>% select("hsp_account_id","mrn","pat_name","dob","race", "ethnic",          "adm_date_time","disch_date_time","financial_class","pt_age", "ua_ordered","first_hrt","last_hrt" ,"systemic_hrt","local_hrt","unknown_type_hrt", "combo_hrt","cci_mi","cci_chf","cci_pvd","cci_cva",          "cci_dementia", "cci_chronicpulm","cci_conntissue","cci_pud","cci_mildliver","cci_dm1","cci_plegia", "cci_renal"  ,"cci_dm2","cci_malig","cci_severeliver","cci_mets","cci_aids", "cci_lymphoma","cci_leukemia","cci_adjusted", "uti",  ,"hrt","hrttype", "first_hrt" )
+
+
+
+
+
+utienc <- utienc %>% select("hsp_account_id","mrn","pat_name","dob","race", "ethnic",           "adm_date_time","disch_date_time","financial_class","pt_age", "ua_ordered","first_hrt","last_hrt" ,"systemic_hrt","local_hrt","unknown_type_hrt", "combo_hrt","cci_mi","cci_chf","cci_pvd","cci_cva",          "cci_dementia", "cci_chronicpulm","cci_conntissue","cci_pud","cci_mildliver","cci_dm1","cci_plegia", "cci_renal"  ,"cci_dm2","cci_malig","cci_severeliver","cci_mets","cci_aids", "cci_lymphoma","cci_leukemia","cci_adjusted", "uti",  ,"hrt","hrttype", "first_hrt" )
+
+encnouti <- encnouti %>% mutate(adm_date_time = ymd_hms(adm_date_time)) %>% mutate(adm_date_time = as.Date(adm_date_time))
+
+
+encnouti <- encnouti %>% mutate(disch_date_time = ymd_hms(disch_date_time)) %>% mutate(disch_date_time = as.Date(disch_date_time))
+
+encnouti <- encnouti %>% mutate(first_hrt = ymd_hms(first_hrt)) %>% mutate(first_hrt = as.Date(first_hrt))
+
+encnouti <- encnouti %>% mutate(last_hrt = ymd_hms(last_hrt)) %>% mutate(last_hrt = as.Date(last_hrt))
+
+encnouti <- encnouti %>% mutate(dob = ymd_hms(dob)) %>% mutate(dob = as.Date(dob))
+
+tabledata <- utienc %>% rbind(encnouti) #merging uti and non uti patients together
+
+tabledata %>% group_by(uti, hrt) %>% summarise(n=n()) %>% pivot_wider(names_from = uti, values_from = n)
+
+
+tabledata %>% group_by(uti, hrttype) %>% summarise(n=n()) %>% pivot_wider(names_from = uti, values_from = n)
+
+```
+
+
+```{r}
+nonutimrn <- encnouti %>% distinct(mrn,hrt) #checking mrn numbers
+
+nonutimrn <- nonutimrn %>% mutate(n = 0) %>% mutate(uti = 0) #mrn counts for non utis
+
+
+countbymrnandhrt <- utienc %>% group_by(mrn,hrt) %>% summarise(n = n()) %>% mutate(uti = 1) #counts by mrn and hrt 
+
+uniquemrn <- nonutimrn %>% rbind(countbymrnandhrt) #creating unique mrn 
+
+uniquemrn %>% group_by(uti, hrt) %>% summarise(n=n()) %>% pivot_wider(names_from = uti, values_from = n) #table creation
+
+#different counts
+
+countbymrnandhrttype <- utienc %>% group_by(mrn,hrt,hrttype) %>% summarise(n = n()) %>% mutate(uti = 1)
+
+#nonutimrnandhrt <- encnouti %>% filter(mrn,hrt, hrttype)
+
+nonutimrnandhrt <- nonutimrnandhrt %>% mutate(n = 0) %>% mutate(uti = 0)
+uniquemrnandhrttype <- nonutimrnandhrt %>% rbind(countbymrnandhrttype)
+
+
+uniquemrnandhrttype %>% group_by(uti, hrttype) %>% summarise(n=n()) %>% pivot_wider(names_from = uti, values_from = n) %>% mutate(pct = `1`/(`0`+`1`))
+
+
+uniquemrnandhrttype %>% group_by(hrt) %>% summarise(n = n()) %>% mutate(pct = n/sum(n))
+
+
+#model data preparation
+noutimodeldata <- encnouti %>% select("mrn","dob","race", "ethnic",       "cci_mi","cci_chf","cci_pvd","cci_cva","cci_dementia","cci_chronicpulm","cci_conntissue","cci_pud","cci_mildliver","cci_dm1","cci_plegia", "cci_renal" ,"cci_dm2","cci_malig","cci_severeliver","cci_mets","cci_aids", "cci_lymphoma","cci_leukemia","cci_adjusted", "uti",  ,"hrt","hrttype", "first_hrt" )
+
+#finding max cci
+
+utimodeldata <- utienc %>% group_by(mrn,
+                                    dob,
+                                    race,
+                                    ethnic,
+                                    uti,
+                                    hrt,
+                                    hrttype) %>% 
+  summarise(n = n(), 
+            cci_mi = max(cci_mi),
+            cci_chf = max(cci_chf),
+            cci_pvd = max(cci_pvd),
+            cci_cva = max(cci_cva),
+            cci_dementia = max(cci_dementia),
+            cci_chronicpulm = max(cci_chronicpulm),
+            cci_conntissue = max(cci_conntissue),
+            cci_pud = max(cci_pud),
+            cci_mildliver = max(cci_mildliver),
+            cci_dm1 = max(cci_dm1),
+            cci_plegia = max(cci_plegia),
+            cci_renal = max(cci_renal),
+            cci_dm2 = max(cci_dm2),
+            cci_malig = max(cci_malig),
+            cci_severeliver = max(cci_severeliver),
+            cci_mets = max(cci_mets),
+            cci_aids = max(cci_aids),
+            cci_lymphoma = max(cci_lymphoma),
+            cci_leukemia = max(cci_leukemia),
+            cci_adjusted = max(cci_adjusted))
+
+
+#data prep
+noutimodeldata <- encnouti %>% select("mrn","dob","race", "ethnic",       "cci_mi","cci_chf","cci_pvd","cci_cva","cci_dementia","cci_chronicpulm","cci_conntissue","cci_pud","cci_mildliver","cci_dm1","cci_plegia", "cci_renal" ,"cci_dm2","cci_malig","cci_severeliver","cci_mets","cci_aids", "cci_lymphoma","cci_leukemia","cci_adjusted", "uti",  ,"hrt","hrttype","first_hrt" ) %>% mutate(n = 0) %>% select("mrn","dob","race", "ethnic", "uti","hrt","hrttype", "n", "cci_mi","cci_chf","cci_pvd","cci_cva","cci_dementia","cci_chronicpulm","cci_conntissue","cci_pud","cci_mildliver","cci_dm1","cci_plegia", "cci_renal" ,"cci_dm2","cci_malig","cci_severeliver","cci_mets","cci_aids", "cci_lymphoma","cci_leukemia","cci_adjusted", "first_hrt")
+
+utimodeldata$mrn <- as.character(utimodeldata$mrn)
+
+noutimodeldata$hrt <- as.numeric(noutimodeldata$hrt)
+
+#dataset with all the women 
+matchingdata <- bind_rows(utimodeldata, noutimodeldata)
+
+
+
+matchingdata <- matchingdata %>% mutate(yob = year(dob))
+
+
+
+matchingdata <- matchingdata %>% filter(!is.na(race))
+
+#creating a clean race column from race and ethnicity
+matchingdata <- matchingdata %>% 
+  mutate(racefinal = case_when(
+    ethnic == "Another Hispanic,Latino/a, or Spanish Origin" | 
+    ethnic == "Cuban" |
+    ethnic == "Hispanic" |
+    ethnic == "Mexican,Mexican American, Chicano/a" |
+    ethnic == "Puerto Rican" ~ "Hispanic",
+    TRUE ~ race
+  ))
+
+matchingdata <- matchingdata %>% 
+  mutate(racefinal = case_when(
+    racefinal == "American Indian" ~ "Other",
+    racefinal == "American Indian/Alaskan Native"  ~ "Other",
+    racefinal == "Asian" ~ "Asian",
+    racefinal == "Asian Indian" ~ "Asian",
+    racefinal == "Chinese" ~ "Asian",
+    racefinal == "Filipino" ~ "Asian",
+    racefinal == "Japanese" ~ "Asian",
+    racefinal == "Korean" ~ "Asian",
+    racefinal == "Native Hawaiian and other Pacific Islander" ~ "Other",
+    racefinal == "Other Pacific Islander" ~ "Other",
+    racefinal == "Other Asian" ~ "Asian",
+    racefinal == "White" ~ "White",
+    racefinal == "Black / African American" ~ "African American",
+    racefinal == "Hispanic" ~ "Hispanic",
+    racefinal == "Unkown" ~ "Unknown",
+    racefinal == "Preference not indicated" ~ "Unkown",
+    .default = "Other"
+  ))
+
+
+```
+
+```{r}
+#prepping for model
+matchingprevalance <- matchingdata
+
+matchingdataprevalance <- matchingprevalance %>% mutate(yob1950 = yob-1950)
+
+matchingdataprevalance <- matchingdataprevalance %>% select(-first_hrt)
+
+```
+
+```{r}
+matchingdataprevalance$racefinal<- as.factor(matchingdataprevalance$racefinal)
+matchingdataprevalance <- matchingdataprevalance %>% mutate(racefinal = fct_relevel(racefinal, "White"))
+
+matchingdataprevalance <- matchingdataprevalance %>% filter(yob >= 1902)
+
+#model with a quadratic yob
+mod2 <- glm(hrt ~ yob1950 + racefinal+cci_adjusted + uti + I(yob1950^2) , data = matchingdataprevalance, family = binomial)
+
+summary(mod2)
+
+exp(mod2$coefficients)
+
+exp(confint(mod2))
+
+vif(mod2)
+
+AIC(mod2)
+
+plot(mod2,1)
+plot(mod2,2)
+plot(mod2, 4)
+
+#predictions
+
+pred <- data.frame(yob1950 = -50:70, racefinal = "White", cci_adjusted = 0, uti = 0)
+
+pred1 <- data.frame(yob1950 = 0, racefinal = "White", cci_adjusted = 0, uti = 0)
+
+predict(mod2, newdata = pred1)
+
+pred2 <- predict(mod2, newdata = pred1, type = "link", se.fit = TRUE)
+
+lower_link <- pred2$fit - 1.96 * pred2$se.fit
+upper_link <- pred2$fit + 1.96 * pred2$se.fit
+prob <- plogis(pred2$fit)
+lower_prob <- plogis(lower_link)
+upper_prob <- plogis(upper_link)
+```
+
+```{r}
+#chi square tests
+racetable <- matchingdataprevalance %>% 
+  group_by(racefinal,hrt ) %>% summarise(n=n(
+  ))
+
+racetable <- racetable %>% pivot_wider(id_cols = racefinal, names_from = hrt, values_from = n)
+racetable<-as.data.frame(racetable)
+
+
+#chisq.test(racetable[,-1])
+
+#tables
+racetable1 <- matchingdataprevalance %>%
+  group_by(racefinal, hrt) %>%
+  summarise(n = n(), .groups = "drop_last") %>%
+  mutate(percent = n / sum(n) * 100) %>%
+  ungroup()
+
+racetable1 <- racetable1 %>% 
+  pivot_wider(
+    names_from = hrt,
+    values_from = c(n, percent),
+    names_glue = "{.value}_{hrt}"
+  )
+
+racetable1 <- racetable1 %>% 
+  mutate(n = n_0+n_1)
+
+racetable1
+
+racetable1 <- racetable1 %>% 
+  select(racefinal,n_1, percent_1, n)
+
+racetable1
+
+
+#chisq.test(table(racetable1$racefinal, racetable1$percent_1))
+
+```
+
+
+```{r}
+#uti vs hrt table
+utivshrt <- table(matchingdataprevalance$uti,matchingdataprevalance$hrt, dnn = c("uti","hrt"))
+```
+
+```{r}
+
+#looking at hrt by yob decade
+yobprev <- matchingdataprevalance %>%
+  mutate(birth_decade = (yob %/% 10) * 10) %>%
+  group_by(birth_decade) %>%
+  summarise(
+    count_1 = sum(hrt == 1, na.rm = TRUE),
+    count_0 = sum(hrt == 0, na.rm = TRUE),
+    total   = n()
+  ) %>%
+  arrange(birth_decade)
+
+yobprev <- yobprev %>%
+  mutate(percent_1 = (count_1 / (count_1 + count_0)) * 100)
+
+
+ggplot(yobprev, aes(x = factor(birth_decade), y = percent_1)) +
+  geom_bar(stat = "identity", fill = "grey") +
+  labs(x = "Birth Decade", y = "Percent on MHT (%)", 
+       title = "Percentage on MHT by Birth Decade") +
+  theme_bw()
+
+yobprev <- yobprev %>% mutate(percent = count_1/total)
+```
+
+```{r}
+#connecting first hrt to clean data
+hrtuti <- enc %>% select(mrn, first_hrt)
+
+hrtnouti <- list %>% select(mrn, first_hrt)
+
+hrtuti <- hrtuti %>% distinct(mrn, first_hrt)
+
+hrtnouti <- hrtnouti %>% distinct(mrn, first_hrt)
+
+hrtnouti <- hrtnouti %>% mutate(first_hrt = as_date(
+  suppressWarnings(
+    ymd_hms(gsub("[\\[\\]]", "", as.character(.data$first_hrt)))
+  )
+))
+firsthrtdates <- rbind(hrtuti, hrtnouti)
+
+cleandata <- matchingdataprevalance %>% left_join(firsthrtdates, by = "mrn") 
+cleandata <- cleandata %>% mutate(first_hrt_year = year(first_hrt))
+
+hrtdecade <- cleandata %>% mutate(birth_decade = (first_hrt_year %/% 10) * 10)
+
+hrtdecade %>% group_by(first_hrt_year) %>% summarise(n=n())
+
+firstprev <- cleandata %>%
+  mutate(hrt_year = year(first_hrt)) %>% 
+  mutate(hrt_decade = (hrt_year %/% 10)*10)
+  
+yearhrt <- firstprev %>%   
+  group_by(hrt_year) %>%
+  summarise(n=n())
+
+yearhrt <- yearhrt[-19, ]
+
+#looking at when hrt was prescribed
+ggplot(data = yearhrt, aes(hrt_year,n))+geom_point(na.rm = FALSE, size = 3, color = "hotpink")+geom_smooth(color = "plum")
+
+
+yeartype <- firstprev %>% 
+  group_by(hrt_year, hrttype) %>% 
+  summarise(n=n())
+
+yeartype <- yeartype[-73, ]
+
+
+
+
+ggplot(data = yeartype, aes(x = hrt_year,y = n, color = hrttype))+geom_point(na.rm = TRUE, size = 3)+geom_smooth() 
+
+
+yeartype[-(1:8), ] %>% 
+  mutate(hrttype = str_to_title(hrttype)) %>%
+  mutate(hrttype = str_to_title(hrttype)) %>% 
+  ggplot( aes( x = hrt_year, y = n, colour = hrttype, shape = hrttype, linetype = hrttype ) ) +
+  geom_point(size = 3) + 
+  geom_smooth(se = FALSE, linewidth = 0.8) + 
+  scale_colour_grey(start = 0.2, end = 0.7) + 
+  scale_shape_manual(values = c(16, 17, 15, 18)) + 
+  scale_linetype_manual(values = c("solid", "dashed", "dotted", "dotdash")) + 
+  theme_bw(base_size = 12) + 
+  labs( y = "Number of First Prescriptions", x = "Year", colour = "Type of MHT", shape = "Type of MHT", linetype = "Type of MHT" )
+
+fig1 <- yeartype[-(1:8), ] %>% 
+  mutate(hrttype = str_to_title(hrttype)) %>%
+  mutate(hrttype = str_to_title(hrttype)) %>% 
+  ggplot( aes( x = hrt_year, y = n, colour = hrttype, shape = hrttype, linetype = hrttype ) ) +
+  geom_point(size = 3) + 
+  geom_smooth(se = FALSE, linewidth = 0.8) + 
+  scale_colour_grey(start = 0.2, end = 0.7) + 
+  scale_shape_manual(values = c(16, 17, 15, 18)) + 
+  scale_linetype_manual(values = c("solid", "dashed", "dotted", "dotdash")) + 
+  theme_bw(base_size = 12) + 
+  labs( y = "Number of First Prescriptions", x = "Year", colour = "Type of MHT", shape = "Type of MHT", linetype = "Type of MHT" )
+
+
+
+
+#ggsave("figure1.eps", plot = fig1, device = "eps", dpi = 1200 ,) #setstandard width and length )
+
+```
+
+```{r}
+#more chi sqaure tests
+birthyear <- cleandata %>%
+  mutate(birth_decade = (yob %/% 10) * 10) %>%
+  group_by(birth_decade) %>%
+  summarise(
+    hrt_1 = sum(hrt == 1, na.rm = TRUE),
+    hrt_0 = sum(hrt == 0, na.rm = TRUE),
+    total = n()
+  ) %>%
+  arrange(birth_decade)
+birthyear <- birthyear %>% mutate(percent = hrt_1/total)
+
+chi_mat <- as.matrix(
+  birthyear[, c("hrt_0", "hrt_1")]
+)
+
+rownames(chi_mat) <- birthyear$birth_decade
+
+#chisq.test(chi_mat)
+
+yobprev <- yobprev %>% mutate(percent = count_1/total)
+
+```
+
+```{r}
+#checks
+firstencuti <- enc %>% 
+  group_by(mrn) %>% 
+  summarise(min(adm_date_time))
+
+firstencnouti <- list %>% 
+  group_by(mrn) %>% 
+  summarise(min(adm_date_time))
+
+listraw <- read_csv("S:\\219374\\irb_219374_data_given_non_uti_list_10272025.csv")
+
+#race odds ratio
+race <- glm(hrt ~ racefinal, data = matchingdataprevalance, family = binomial)
+
+summary(race)
+
+exp(race$coefficients)
+
+exp(confint(race))
+```
+
+```{r}
+cleandata <- cleandata %>%   mutate(hrttypefull = ifelse(is.na(hrttype), "Not taking HRT", hrttype))
+```
+
+New Cohort!!
+
+```{r}
+utipatients <- enc %>% distinct(mrn, .keep_all = TRUE)
+
+nonutipatients <- list %>% distinct(mrn, .keep_all = TRUE)
+
+```
+
+
+#cleaning uti patients
+
+```{r}
+utipatients <- utipatients %>% mutate(uti = 1)
+
+utipatients$mrn <- as.character(utipatients$mrn)
+
+utipatients$adm_date_time <- as.Date(utipatients$adm_date_time)
+
+utipatients$disch_date_time <- as.Date(utipatients$disch_date_time)
+
+utipatients <- utipatients %>% select(-`...1`)
+
+utipatients$hsp_account_id <- as.character(utipatients$hsp_account_id)
+
+utipatients <- utipatients %>%
+  mutate(hrttype = case_when(
+    systemic_hrt == 1 ~ "systemic",
+    local_hrt == 1 ~ "local",
+    unknown_type_hrt == 1 ~ "unknown",
+    combo_hrt == 1 ~ "combo",
+    TRUE ~ NA 
+  ))
+
+utipatients <- utipatients %>% 
+  mutate(racefinal = case_when(
+    ethnic == "Another Hispanic,Latino/a, or Spanish Origin" | 
+      ethnic == "Cuban" |
+      ethnic == "Hispanic" |
+      ethnic == "Mexican,Mexican American, Chicano/a" |
+      ethnic == "Puerto Rican" ~ "Hispanic",
+    TRUE ~ race
+  ))
+
+utipatients <- utipatients %>% 
+  mutate(racefinal = case_when(
+    racefinal == "American Indian" ~ "Other",
+    racefinal == "American Indian/Alaskan Native"  ~ "Other",
+    racefinal == "Asian" ~ "Asian",
+    racefinal == "Asian Indian" ~ "Asian",
+    racefinal == "Chinese" ~ "Asian",
+    racefinal == "Filipino" ~ "Asian",
+    racefinal == "Japanese" ~ "Asian",
+    racefinal == "Korean" ~ "Asian",
+    racefinal == "Native Hawaiian and other Pacific Islander" ~ "Other",
+    racefinal == "Other Pacific Islander" ~ "Other",
+    racefinal == "Other Asian" ~ "Asian",
+    racefinal == "White" ~ "White",
+    racefinal == "Black / African American" ~ "African American",
+    racefinal == "Hispanic" ~ "Hispanic",
+    racefinal == "Unkown" ~ "Unknown",
+    racefinal == "Preference not indicated" ~ "Unkown",
+    .default = "Other"
+  ))
+
+
+
+
+
+utipatients <- utipatients %>%   filter(dob >= as.Date("1902-10-08") )
+
+
+```
+
+
+```{r}
+
+#cleaning non uti 
+
+nonutipatients <- nonutipatients %>% select(-c(gender, enc_type))
+
+nonutipatients <- nonutipatients %>% mutate(uti = 0)
+
+nonutipatients$mrn <- as.character(nonutipatients$mrn)
+
+nonutipatients$adm_date_time <- as.Date(nonutipatients$adm_date_time)
+
+nonutipatients$disch_date_time <- as.Date(nonutipatients$disch_date_time)
+
+
+nonutipatients$hsp_account_id <- as.character(nonutipatients$hsp_account_id)
+
+nonutipatients <- nonutipatients %>%
+  mutate(hrttype = case_when(
+    systemic_hrt == 1 ~ "systemic",
+    local_hrt == 1 ~ "local",
+    unknown_type_hrt == 1 ~ "unknown",
+    combo_hrt == 1 ~ "combo",
+    TRUE ~ NA 
+  ))
+
+nonutipatients <- nonutipatients %>% 
+  mutate(racefinal = case_when(
+    ethnic == "Another Hispanic,Latino/a, or Spanish Origin" | 
+      ethnic == "Cuban" |
+      ethnic == "Hispanic" |
+      ethnic == "Mexican,Mexican American, Chicano/a" |
+      ethnic == "Puerto Rican" ~ "Hispanic",
+    TRUE ~ race
+  ))
+
+nonutipatients <- nonutipatients %>% 
+  mutate(racefinal = case_when(
+    racefinal == "American Indian" ~ "Other",
+    racefinal == "American Indian/Alaskan Native"  ~ "Other",
+    racefinal == "Asian" ~ "Asian",
+    racefinal == "Asian Indian" ~ "Asian",
+    racefinal == "Chinese" ~ "Asian",
+    racefinal == "Filipino" ~ "Asian",
+    racefinal == "Japanese" ~ "Asian",
+    racefinal == "Korean" ~ "Asian",
+    racefinal == "Native Hawaiian and other Pacific Islander" ~ "Other",
+    racefinal == "Other Pacific Islander" ~ "Other",
+    racefinal == "Other Asian" ~ "Asian",
+    racefinal == "White" ~ "White",
+    racefinal == "Black / African American" ~ "African American",
+    racefinal == "Hispanic" ~ "Hispanic",
+    racefinal == "Unkown" ~ "Unknown",
+    racefinal == "Preference not indicated" ~ "Unkown",
+    .default = "Other"
+  ))
+
+
+nonutipatients <- nonutipatients %>%   filter(dob >= as.Date("1902-10-08") )
+
+```
+
+
+```{r}
+
+# final data set
+
+newpaperdata <- utipatients %>% bind_rows(nonutipatients)
+
+newpaperdata$racefinal <- as.factor(newpaperdata$racefinal)
+
+newpaperdata %>% mutate(racefinal = fct_relevel(racefinal, "White"))
+
+sum(is.na(newpaperdata$hsp_account_id
+          ))
+
+newpaperdata <- newpaperdata %>%
+  filter(mrn %in% cleandata$mrn)
+
+
+```
+
+
+Trying to find out why the numbers were different
+```{r}
+# get all hsp_account_ids for the 2214 women
+no_uti_accounts <- enc %>% 
+  filter(mrn %in% no_uti$mrn) %>% 
+  distinct(hsp_account_id, mrn)
+
+# check if they EVER had a UTI code in the entire dx table
+ever_had_uti <- dx %>% 
+  filter(dx_code %in% c("599.0", "N39.0")) %>%
+  filter(hsp_account_id %in% no_uti_accounts$hsp_account_id) %>%
+  distinct(hsp_account_id) %>%
+  left_join(no_uti_accounts, by = "hsp_account_id") %>%
+  distinct(mrn)
+
+# mrns that NEVER had a UTI code
+never_had_uti <- no_uti$mrn[!no_uti$mrn %in% ever_had_uti$mrn]
+
+# look at one
+enc %>% filter(mrn == never_had_uti[1]) %>% view()
+
+# how many never had a UTI code at all?
+length(never_had_uti)
+
+```
+
+Tables and Charts:
+```{r}
+
+dxenc <- enc %>% left_join(dx, by = "hsp_account_id")
+
+dxencage <- dxenc %>% mutate(ageatfirstuti = interval(dob, first_uti) / years(1))
+
+
+getthenumbers <- newpaperdata %>% filter(!is.na(first_uti) & !is.na(first_hrt))
+
+getthenumbers <- getthenumbers %>% mutate(timebetweenutiandhrt = interval(first_uti, first_hrt)/ days(1))
+
+getthenumbers %>% group_by(hrttype) %>% summarise(mean(timebetweenutiandhrt))
+
+getthenumbers %>%
+  group_by(hrttype) %>%
+  summarise(n = n(), mean_days = mean(timebetweenutiandhrt, na.rm = TRUE)) %>%
+  knitr::kable(digits = 1, col.names = c("Group", "N", "Mean Days"), caption = "HRT Type")
+
+getthenumbers %>%
+  group_by(racefinal) %>%
+  summarise(n = n(), mean_days = mean(timebetweenutiandhrt, na.rm = TRUE)) %>%
+  knitr::kable(digits = 1, col.names = c("Group", "N", "Mean Days"), caption = "Race")
+
+getthenumbers <- getthenumbers %>% mutate(ageatfirsthrt = floor(interval(dob, first_hrt) / years(1)))
+
+getthenumbers %>%
+  group_by(ageatfirsthrt) %>%
+  summarise(n = n(), mean_days = mean(timebetweenutiandhrt, na.rm = TRUE)) %>%
+  knitr::kable(digits = 1, col.names = c("Group", "N", "Mean Days"), caption = "Age At First HRT")
+
+
+getthenumbers <- getthenumbers %>% mutate(ageatfirstuti = floor(interval(dob, first_uti) / years(1)))
+
+getthenumbers %>%
+  group_by(ageatfirstuti) %>%
+  summarise(n = n(), mean_days = mean(timebetweenutiandhrt, na.rm = TRUE)) %>%
+  knitr::kable(digits = 1, col.names = c("Group", "N", "Mean Days"), caption = "Age at Frist UTI")
+
+
+getthenumbers <- getthenumbers %>% mutate(BorA = case_when(
+  first_uti < first_hrt ~ "before",
+  first_uti > first_hrt ~ "after",
+  first_uti == first_hrt ~ "same day",
+  TRUE ~ NA
+))
+
+# getthenumbers %>%
+#   group_by(hrttype, BorA) %>%
+#   summarise(n = n(), mean_days = mean(timebetweenutiandhrt, na.rm = TRUE)) %>%
+#   knitr::kable(digits = 1, col.names = c("Group", "N", "Mean Days"), caption = "HRT Type")
+
+getthenumbers %>% group_by(hrttype, BorA) %>% summarise(n=n())
+
+getthenumbers %>% group_by(racefinal, BorA) %>% summarise(n=n())
+
+
+getthenumbers %>%
+  group_by( BorA) %>%
+  summarise(n = n(), mean_days = mean(timebetweenutiandhrt, na.rm = TRUE)) %>%
+  knitr::kable(digits = 1, col.names = c("Group", "N", "Mean Days"), caption = "Before vs After")
+
+
+table(getthenumbers$BorA)
+
+
+ggplot(getthenumbers, aes(x=ageatfirsthrt, y=timebetweenutiandhrt)) + 
+  geom_point() + geom_smooth() + labs(
+    x = "Age at First HRT",
+    y = "Time Between First UTI and HRT",
+    title = "Time Between First UTI and First HRT by Age at First HRT"
+  )
+
+ggplot(getthenumbers %>% filter(hrttype != "unknown" & hrttype != "combo" ), aes(x=ageatfirsthrt, color = hrttype)) + 
+  geom_density(size = 1) + geom_vline(xintercept = 51) + theme_bw() + labs(
+    x = "Age at First MHT",
+    y = "Density",
+    color = "HRT Type"
+  )
+
+ggplot(getthenumbers %>% filter(hrttype != "unknown" & hrttype != "combo" ), aes(x=ageatfirsthrt, color = hrttype)) + 
+  geom_density(size = 1) + geom_vline(xintercept = 51) + theme_bw() + labs(x = "Age at First MHT", y = "Density", title = "Density Graph by Race", color = "HRT Type") + facet_wrap(~racefinal)
+
+ggplot(getthenumbers %>% filter(hrttype != "unknown" & hrttype != "combo" & racefinal != "Unkown" & racefinal != "Other" ), aes(x=ageatfirsthrt, color = hrttype, fill = hrttype)) + 
+  geom_histogram(binwidth = 10) + geom_vline(xintercept = 51) + theme_bw() + labs(x = "Age at First MHT", y = "Number of Women", fill = "HRT Type", color = "HRT Type" ,title = "Histogram by Race and Type") + facet_wrap(~racefinal, scales = "free_y")
+
+
+ggplot(getthenumbers %>% filter(hrttype != "unknown" & hrttype != "combo" & racefinal != "Unkown" & racefinal != "Other" ), aes(x=ageatfirsthrt, color = hrttype, fill = hrttype)) + 
+  geom_density() + geom_vline(xintercept = 51) + theme_bw() + labs(x = "Age at First MHT", y = "Density", color = "HRT Type", fill = "HRT Type", Title = "Density by Race and HRT Type") + facet_wrap(~racefinal, scales = "free_y")
+
+
+
+
+ggplot(getthenumbers %>% filter(hrttype != "unknown" & hrttype != "combo" ), aes(x=ageatfirsthrt, color = hrttype, fill = hrttype)) + 
+  geom_histogram(binwidth =5) + geom_vline(xintercept = 51) + theme_bw() + labs(x = "Age at First MHT", color = "HRT Type", fill = "HRT Type")
+
+getthenumbers <- getthenumbers %>% mutate(MHTAges = case_when(
+                                                              ageatfirsthrt < 45 ~ "Under 45",
+                                                              ageatfirsthrt <= 50 ~ "45-50",
+                                                              ageatfirsthrt <= 55 ~ "50-55",
+                                                              ageatfirsthrt <= 60 ~ "55-60",
+                                                              ageatfirsthrt <= 65 ~ "60-65",
+                                                              ageatfirsthrt <= 70 ~ "65-70",
+                                                              .default = "70+"
+                                                              
+                                                              
+))
+
+getthenumbers %>% filter(hrttype != "unknown" & hrttype != "combo") %>% group_by(hrttype, MHTAges) %>% summarise(n= n()) %>% pivot_wider(names_from = hrttype, values_from = n)
+
+
+getthenumbers <- getthenumbers %>% mutate(racefinal = fct_relevel(racefinal, "White"))
+
+model_1 = lm(ageatfirsthrt~racefinal+cci_adjusted + hrttype, data = getthenumbers %>% filter(hrttype == "systemic" | hrttype == "local" | hrttype == "combo"))
+summary(model_1)
+
+getthenumbers %>% filter(hrttype != "unknown" & racefinal != "Unkown" & racefinal != "Other") %>%  group_by(racefinal, hrttype) %>% summarise(n = n(),avgage = mean(ageatfirsthrt), avgcci = mean(cci_adjusted))
+ggplot(getthenumbers, aes(x=ageatfirstuti, y=timebetweenutiandhrt)) + 
+  geom_point() + geom_smooth() 
+
+
+
+#numbers7 <- getthenumbers %>% filter(mrn %in% day7)
+
+#hist(numbers7$timebetweenutiandhrt)
+
+newpaperdata <- newpaperdata %>% mutate(ageatfirsthrt = floor(interval(dob, first_hrt) / years(1)))
+
+newpaperdata <- newpaperdata %>%
+  mutate(hrttype = case_when(
+    systemic_hrt == 1 ~ "systemic",
+    local_hrt == 1 ~ "local",
+    unknown_type_hrt == 1 ~ "unknown",
+    combo_hrt == 1 ~ "combo",
+    TRUE ~ NA 
+  ))
+
+#forkim <- newpaperdata %>% filter(hrttype != "unknown") %>%  group_by(hrttype, ageatfirsthrt) %>% summarise(n= n()) %>% pivot_wider(id_cols = ageatfirsthrt, names_from = hrttype, values_from = n) %>%  rowwise() %>% mutate(sum = sum(combo, local, unknown,systemic, na.rm = TRUE)) %>% select(-'NA') 
+ 
+
+
+
+newpaperdata %>% 
+  filter(ageatfirsthrt > 44) %>% ### remove those who get hrt before 45
+  filter(!is.na(first_hrt) & !is.na(first_uti)) %>% ## remove those without a uti and hrt
+  mutate(time_diff = as.numeric(difftime(first_uti, first_hrt, units = "days"))) %>% 
+  ggplot(aes(time_diff)) +
+  geom_histogram()
+  
+newpaperdata %>% 
+  filter(ageatfirsthrt > 44) %>% ### remove those who get hrt before 45
+  filter(!is.na(first_hrt) & !is.na(first_uti)) %>% ## remove those without a uti and hrt
+  mutate(time_diff = as.numeric(difftime(first_uti, first_hrt, units = "days"))) %>% 
+  pull(time_diff) %>% shapiro.test()
+
+newpaperdata %>% 
+  filter(ageatfirsthrt > 44) %>% ### remove those who get hrt before 45
+  filter(!is.na(first_hrt) & !is.na(first_uti)) %>% ## remove those without a uti and hrt
+  mutate(time_diff = as.numeric(difftime(first_uti, first_hrt, units = "days"))) %>% 
+  ggplot(aes(sample = time_diff)) +
+  geom_qq() +
+  geom_qq_line()
+
+newpaperdata %>% 
+  filter(ageatfirsthrt > 44) %>% ### remove those who get hrt before 45
+  filter(!is.na(first_hrt) & !is.na(first_uti)) %>% ## remove those without a uti and hrt
+  mutate(time_diff = as.numeric(difftime(first_uti, first_hrt, units = "days"))) %>% 
+  view()
+  
+uti_mht_labeled_dat <- newpaperdata %>% 
+  filter(ageatfirsthrt > 44) %>% ### remove those who get hrt before 45
+  filter(!is.na(first_hrt) & !is.na(first_uti)) %>% ## remove those without a uti and hrt
+  mutate(time_diff = as.numeric(difftime(first_uti, first_hrt, units = "days"))) %>% 
+  mutate(uti_mht_category = case_when(
+    abs(time_diff) < 8 ~ "same",
+    time_diff > 8 ~ "MHT First",
+    time_diff < -8 ~ "UTI First"
+  ))
+
+ggplot(uti_mht_labeled_dat) +
+  geom_bar(aes(fill = uti_mht_category, x = hrttype), stat = "count", position = "dodge") +
+  facet_wrap(~racefinal, scales = "free_y")
+
+uti_mht_labeled_dat %>% 
+  filter(hrttype != "unknown") %>% 
+  ggplot() +
+  geom_violin(aes(y = ageatfirsthrt, x = uti_mht_category, fill = uti_mht_category), draw_quantiles = c(0.5)) +
+  facet_grid(racefinal~hrttype)
+
+
+
+uti_mht_labeled_dat %>% 
+  group_by(hrttype, racefinal, uti_mht_category) %>% 
+  summarise(median_age = median(ageatfirsthrt),
+            sd_age = sd(ageatfirsthrt)) %>% view()
+ggplot(data = getthenumbers)
+
+
+
+
+getthenumbersinsurance <- getthenumbers %>% mutate(financialtype = case_when(
+  financial_class == "Medicaid" ~ "Medicaid",
+  financial_class == "Medicaid LUHS" ~ "Medicaid",
+  financial_class == "Medicaid Pending" ~ "Medicaid",
+  financial_class == "MMAI" ~ "Advantage",
+  financial_class == "Medicare" ~ "Medicare",
+  financial_class == "Medicare LUHS" ~ "Medicare",
+  financial_class == "Insurance" ~ "Commercial",
+  financial_class == "Blue Cross Commercial" ~ "Commercial",
+  financial_class == "Commercial" ~ "Commercial",
+  financial_class == "Commercial LUHS" ~ "Commercial",
+  financial_class == "Medicare Supplement" ~ "Commercial",
+  financial_class == "Champva" ~ "Other",
+  financial_class == "Champva LUHS" ~ "Other",
+  financial_class == "Tricare" ~ "Other",
+  financial_class == "Worker's Comp" ~ "Other",
+  financial_class == "Worker's Comp LUHS" ~ "Other",
+  financial_class == "Occupational Health" ~ "Other",
+  financial_class == "Managed Medicaid" ~ "Medicaid",
+  financial_class == "Managed Medicare" ~ "Advantage",
+  financial_class == "Self-Pay" ~ "Other",
+  financial_class == "Uninsured" ~ "Other",
+  TRUE ~ "Other"
+))
+
+ggplot(getthenumbersinsurance,
+       aes(x=reorder(financialtype,financialtype,
+                     function(x)-length(x)))) + geom_bar(aes(fill = racefinal
+                                                             ), position = "fill")
+
+
+table(getthenumbersinsurance$financialtype, getthenumbersinsurance$hrttype
+      )
+
+round(prop.table(
+  table(getthenumbersinsurance$financialtype, getthenumbersinsurance$hrttype),
+  margin = 1
+) * 100, 1)
+
+round(prop.table(
+  table(getthenumbersinsurance$hrttype, getthenumbersinsurance$financialtype),
+  margin = 1
+) * 100, 1)
+
+getthenumbersinsurance %>% group_by(financialtype, hrttype) %>% count() %>% pivot_wider(id_cols = financialtype, names_from = hrttype, values_from = n)
+
+
+
+#medicaid vs advantage
+
+med_adv <- getthenumbersinsurance %>%
+  filter(financialtype %in% c("Medicaid", "Advantage"))
+
+prop.test(
+  table(med_adv$financialtype, med_adv$hrttype == "systemic")
+)
+
+prop.test(
+  table(med_adv$financialtype, med_adv$hrttype == "local")
+)
+
+prop.test(
+  table(med_adv$financialtype, med_adv$hrttype == "combo")
+)
+
+
+med_adv <- getthenumbersinsurance %>%
+  filter(financialtype %in% c("Medicaid", "Advantage"))
+
+
+cont_table <- table(med_adv$financialtype, med_adv$hrttype)
+cont_table
+
+
+chisq.test(cont_table)
+
+cont_table <- cont_table[, c("combo", "systemic")]
+chisq.test(cont_table)
+
+#commercial vs Medicare (not unknown)
+
+med_adv <- getthenumbersinsurance %>%
+  filter(financialtype %in% c("Medicaid", "Advantage"))
+
+prop.test(
+  table(med_adv$financialtype, med_adv$hrttype == "systemic")
+)
+
+prop.test(
+  table(med_adv$financialtype, med_adv$hrttype == "local")
+)
+
+prop.test(
+  table(med_adv$financialtype, med_adv$hrttype == "combo")
+)
+
+
+med_adv <- getthenumbersinsurance %>%
+  filter(financialtype %in% c("Medicaid", "Advantage"))
+
+
+cont_table <- table(med_adv$financialtype, med_adv$hrttype)
+cont_table
+
+
+chisq.test(cont_table)
+
+cont_table <- cont_table[, c("combo", "systemic")]
+chisq.test(cont_table)
+
+
+
+
+
+#table
+
+addmargins(table(getthenumbersinsurance$financialtype, getthenumbersinsurance$hrttype))
+
+# Raw counts with totals
+raw_table <- addmargins(table(getthenumbersinsurance$financialtype, 
+                              getthenumbersinsurance$hrttype))
+raw_table
+
+# Proportions with totals
+prop_table <- addmargins(round(prop.table(
+  table(getthenumbersinsurance$financialtype, getthenumbersinsurance$hrttype)
+) * 100, 1))
+prop_table
+
+
+
+# Raw counts with totals
+raw <- addmargins(table(getthenumbersinsurance$financialtype, 
+                        getthenumbersinsurance$hrttype))
+
+# Proportions with totals
+props <- addmargins(round(prop.table(
+  table(getthenumbersinsurance$financialtype, 
+        getthenumbersinsurance$hrttype),
+  margin = 1) * 100, 1))
+
+# Print both
+raw
+props
+
+getthenumbersinsurance %>%
+  tabyl(financialtype, hrttype) %>%
+  adorn_totals(where = c("row", "col")) %>%  # adds raw totals
+  adorn_percentages(denominator = "row") %>% # row proportions
+  adorn_pct_formatting(digits = 1) %>%       # format as %
+  adorn_ns()                                 # adds raw n in parentheses
+
+
+
+
+getthenumbersinsurance %>%
+  tabyl(financialtype, hrttype) %>%
+  adorn_totals(where = c("row", "col")) %>%
+  adorn_percentages(denominator = "all") %>%  # grand total proportions
+  adorn_pct_formatting(digits = 1) %>%
+  adorn_ns()
+
+allfinancial <- newpaperdata %>%  mutate(financialtype = case_when(
+  financial_class == "Medicaid" ~ "Medicaid",
+  financial_class == "Medicaid LUHS" ~ "Medicaid",
+  financial_class == "Medicaid Pending" ~ "Medicaid",
+  financial_class == "MMAI" ~ "Advantage",
+  financial_class == "Medicare" ~ "Medicare",
+  financial_class == "Medicare LUHS" ~ "Medicare",
+  financial_class == "Insurance" ~ "Commercial",
+  financial_class == "Blue Cross Commercial" ~ "Commercial",
+  financial_class == "Commercial" ~ "Commercial",
+  financial_class == "Commercial LUHS" ~ "Commercial",
+  financial_class == "Medicare Supplement" ~ "Commercial",
+  financial_class == "Champva" ~ "Other",
+  financial_class == "Champva LUHS" ~ "Other",
+  financial_class == "Tricare" ~ "Other",
+  financial_class == "Worker's Comp" ~ "Other",
+  financial_class == "Worker's Comp LUHS" ~ "Other",
+  financial_class == "Occupational Health" ~ "Other",
+  financial_class == "Managed Medicaid" ~ "Medicaid",
+  financial_class == "Managed Medicare" ~ "Advantage",
+  financial_class == "Self-Pay" ~ "Other",
+  financial_class == "Uninsured" ~ "Other",
+  TRUE ~ "Other"
+))
+
+table(allfinancial$financialtype
+      )
+
+ggplot(getthenumbersinsurance,
+       aes(x=financialtype)) + geom_bar(aes(fill = racefinal
+                     ), position = "fill")
+
+
+newpaperdata <- newpaperdata %>%  mutate(financialtype = case_when(
+  financial_class == "Medicaid" ~ "Medicaid",
+  financial_class == "Medicaid LUHS" ~ "Medicaid",
+  financial_class == "Medicaid Pending" ~ "Medicaid",
+  financial_class == "MMAI" ~ "Advantage",
+  financial_class == "Medicare" ~ "Medicare",
+  financial_class == "Medicare LUHS" ~ "Medicare",
+  financial_class == "Insurance" ~ "Commercial",
+  financial_class == "Blue Cross Commercial" ~ "Commercial",
+  financial_class == "Commercial" ~ "Commercial",
+  financial_class == "Commercial LUHS" ~ "Commercial",
+  financial_class == "Medicare Supplement" ~ "Commercial",
+  financial_class == "Champva" ~ "Other",
+  financial_class == "Champva LUHS" ~ "Other",
+  financial_class == "Tricare" ~ "Other",
+  financial_class == "Worker's Comp" ~ "Other",
+  financial_class == "Worker's Comp LUHS" ~ "Other",
+  financial_class == "Occupational Health" ~ "Other",
+  financial_class == "Managed Medicaid" ~ "Medicaid",
+  financial_class == "Managed Medicare" ~ "Advantage",
+  financial_class == "Self-Pay" ~ "Other",
+  financial_class == "Uninsured" ~ "Other",
+  TRUE ~ "Other"
+))
+
+
+
+newpaperdata <- newpaperdata  %>% 
+  mutate(hrt = case_when(is.na(first_hrt) ~ "0", .default = "1"
+  ))
+
+
+hrt_table <- newpaperdata %>% filter(hrt == 1) %>% 
+  tabyl(financialtype, hrttype) %>%
+  adorn_totals(where = c("row", "col")) %>%
+  adorn_percentages(denominator = "all") %>%
+  adorn_pct_formatting(digits = 1) %>%
+  adorn_ns()
+
+hrt_table %>%
+  kable("html", caption = "HRT Type by Financial/Insurance Type") %>%
+  kable_styling(
+    bootstrap_options = c("striped", "hover", "condensed", "bordered"),
+    full_width = FALSE
+  ) %>%
+  row_spec(nrow(hrt_table), bold = TRUE, background = "#f0f0f0") %>%
+  save_kable("hrt_insurance_table.html")
+
+
+allfinancial <- allfinancial %>% 
+  mutate(hrt = case_when(is.na(first_hrt) ~ "0", .default = "1"
+  ))
+
+table(allfinancial$financialtype,allfinancial$hrt)
+
+
+finance_table <- newpaperdata %>%
+  tabyl(financialtype, hrt) %>%
+  adorn_totals(where = c("row", "col")) %>%
+  adorn_percentages(denominator = "all") %>%
+  adorn_pct_formatting(digits = 1) %>%
+  adorn_ns()
+
+finance_table %>%
+  kable("html", caption = "Insurance Type and HRT") %>%
+  kable_styling(
+    bootstrap_options = c("striped", "hover", "condensed", "bordered"),
+    full_width = FALSE
+  ) %>%
+  row_spec(nrow(hrt_table), bold = TRUE, background = "#f0f0f0") %>%
+  save_kable("insurance_table.html")
+
+
+getthenumbersinsurance %>%
+  filter(hrttype != "unknown") %>%  # optional: remove unknown
+  ggplot(aes(x = financialtype, fill = hrttype)) +
+  geom_bar(position = "fill") +
+  scale_y_continuous(labels = scales::percent) +
+  labs(
+    x = "Financial/Insurance Type",
+    y = "Proportion",
+    fill = "HRT Type",
+    title = "HRT Type by Financial/Insurance Type"
+  ) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+
+df_patient <- utipatients %>%
+  group_by(mrn) %>%
+  slice_min(abs(as.numeric(difftime(adm_date_time, first_hrt, units = "secs"))), n = 1, with_ties = FALSE) %>%
+  ungroup()
+
+df_patient <- df_patient %>%  mutate(financialtype = case_when(
+  financial_class == "Medicaid" ~ "Medicaid",
+  financial_class == "Medicaid LUHS" ~ "Medicaid",
+  financial_class == "Medicaid Pending" ~ "Medicaid",
+  financial_class == "MMAI" ~ "Advantage",
+  financial_class == "Medicare" ~ "Medicare",
+  financial_class == "Medicare LUHS" ~ "Medicare",
+  financial_class == "Insurance" ~ "Commercial",
+  financial_class == "Blue Cross Commercial" ~ "Commercial",
+  financial_class == "Commercial" ~ "Commercial",
+  financial_class == "Commercial LUHS" ~ "Commercial",
+  financial_class == "Medicare Supplement" ~ "Commercial",
+  financial_class == "Champva" ~ "Other",
+  financial_class == "Champva LUHS" ~ "Other",
+  financial_class == "Tricare" ~ "Other",
+  financial_class == "Worker's Comp" ~ "Other",
+  financial_class == "Worker's Comp LUHS" ~ "Other",
+  financial_class == "Occupational Health" ~ "Other",
+  financial_class == "Managed Medicaid" ~ "Medicaid",
+  financial_class == "Managed Medicare" ~ "Advantage",
+  financial_class == "Self-Pay" ~ "Other",
+  financial_class == "Uninsured" ~ "Other",
+  TRUE ~ "Other"
+))
+
+table(df_patient$financialtype
+      )
+
+df_patient <- df_patient %>% 
+  mutate(hrt = case_when(is.na(first_hrt) ~ "0", .default = "1"
+  ))
+df_patient <- df_patient %>% filter(hrt == 1)
+
+table(df_patient$financialtype
+      )
+encfinancial <- enc %>% mutate(financialtype = case_when(
+  financial_class == "Medicaid" ~ "Medicaid",
+  financial_class == "Medicaid LUHS" ~ "Medicaid",
+  financial_class == "Medicaid Pending" ~ "Medicaid",
+  financial_class == "MMAI" ~ "Advantage",
+  financial_class == "Medicare" ~ "Medicare",
+  financial_class == "Medicare LUHS" ~ "Medicare",
+  financial_class == "Insurance" ~ "Commercial",
+  financial_class == "Blue Cross Commercial" ~ "Commercial",
+  financial_class == "Commercial" ~ "Commercial",
+  financial_class == "Commercial LUHS" ~ "Commercial",
+  financial_class == "Medicare Supplement" ~ "Commercial",
+  financial_class == "Champva" ~ "VA",
+  financial_class == "Champva LUHS" ~ "VA",
+  financial_class == "Tricare" ~ "VA",
+  financial_class == "Worker's Comp" ~ "Work Comp",
+  financial_class == "Worker's Comp LUHS" ~ "Work Comp",
+  financial_class == "Occupational Health" ~ "Work Comp",
+  financial_class == "Managed Medicaid" ~ "Medicaid",
+  financial_class == "Managed Medicare" ~ "Advantage",
+  financial_class == "Self-Pay" ~ "Self-Pay",
+  financial_class == "Uninsured" ~ "Uninsured",
+  TRUE ~ "Other"
+))
+
+
+
+newpaperdata <- newpaperdata %>% 
+  mutate(hrt = case_when(is.na(first_hrt) ~ "0", .default = "1"
+  ))
+
+pvals <- c(
+  chisq.test(table(newpaperdata$hrt, newpaperdata$cci_mi))$p.value,
+chisq.test(table(newpaperdata$hrt, newpaperdata$cci_chf))$p.value,
+chisq.test(table(newpaperdata$hrt, newpaperdata$cci_pvd))$p.value,
+chisq.test(table(newpaperdata$hrt, newpaperdata$cci_cva))$p.value,
+chisq.test(table(newpaperdata$hrt, newpaperdata$cci_dementia))$p.value,
+chisq.test(table(newpaperdata$hrt, newpaperdata$cci_chronicpulm))$p.value,
+chisq.test(table(newpaperdata$hrt, newpaperdata$cci_pud))$p.value,
+chisq.test(table(newpaperdata$hrt, newpaperdata$cci_mildliver))$p.value,
+chisq.test(table(newpaperdata$hrt, newpaperdata$cci_dm1))$p.value,
+chisq.test(table(newpaperdata$hrt, newpaperdata$cci_plegia))$p.value,
+chisq.test(table(newpaperdata$hrt, newpaperdata$cci_renal))$p.value,
+chisq.test(table(newpaperdata$hrt, newpaperdata$cci_dm2))$p.value,
+chisq.test(table(newpaperdata$hrt, newpaperdata$cci_malig))$p.value,
+chisq.test(table(newpaperdata$hrt, newpaperdata$cci_severeliver))$p.value,
+chisq.test(table(newpaperdata$hrt, newpaperdata$cci_mets))$p.value,
+chisq.test(table(newpaperdata$hrt, newpaperdata$cci_aids))$p.value,
+chisq.test(table(newpaperdata$hrt, newpaperdata$cci_lymphoma))$p.value,
+chisq.test(table(newpaperdata$hrt, newpaperdata$cci_leukemia))$p.value)
+
+p.adjust(pvals, method = "BH")
+
+newpaperdata <- newpaperdata %>% mutate(yob = year(dob)) %>%  mutate(yob1950 = yob-1950)
+
+ccimod <- glm(as.numeric(hrt) ~ cci_chf+ cci_cva  + 
+               cci_dm2  + cci_mets + racefinal + uti + yob1950 + yob1950^2 , data = newpaperdata, family = binomial)
+summary(ccimod)
+
+
+tidy(ccimod, exponentiate = TRUE, conf.int = TRUE)
+
+
+ccimod2 <- glm(hrt ~ cci_mi + cci_chf + cci_pvd + cci_cva  + cci_dementia + cci_chronicpulm + cci_pud + cci_mildliver + cci_dm1 + cci_plegia + cci_renal + 
+               cci_dm2  + cci_dm2+ cci_malig + cci_severeliver+ cci_mets + racefinal + uti + yob1950 + yob1950^2 , data = newpaperdata )
+summary(ccimod2)
+
+
+ccimod2table <- tidy(ccimod2, exponentiate = TRUE, conf.int = TRUE)
+
+table(newpaperdata$hrt)
+
+mod2 <- glm(as.numeric(hrt) ~ yob1950 + racefinal+cci_adjusted + uti + I(yob1950^2) , data = newpaperdata, family = binomial)
+
+summary(mod2
+        )
+
+comorbidity_cols <- c("cci_mi","cci_chf","cci_pvd", "cci_cva", "cci_dementia", "cci_chronicpulm", "cci_pud","cci_mildliver","cci_dm1","cci_plegia","cci_renal","cci_dm2","cci_malig", "cci_severeliver", "cci_mets", "cci_aids", "cci_lymphoma", "cci_leukemia")
+
+
+# Calculate number of comorbidities per patient (assuming 1 = present, 0 = absent)
+newpaperdata$comorbiditycount <- rowSums(newpaperdata[, comorbidity_cols], na.rm = TRUE)
+
+# Average number of comorbidities per patient
+average_comorbidities <- mean(newpaperdata$comorbiditycount, na.rm = TRUE)
+
+# After calculating comorbidity_count (from previous step)
+
+
+newpaperdata <- newpaperdata %>%
+  mutate(comorbidity_category = case_when(
+    comorbiditycount == 0 ~ "0",
+    comorbiditycount == 1 ~ "1",
+    comorbiditycount >= 2 ~ "2+",
+    TRUE ~ NA_character_
+  ))
+
+newpaperdata %>%
+  select(racefinal, comorbidity_category) %>%
+  tbl_cross(
+    row = racefinal,
+    col = comorbidity_category,
+    percent = "row"  # row percent so each race sums to 100%
+  ) %>%
+  bold_labels()
+
+
+newpaperdata %>%
+  filter(hrt == 1) %>%  # keep only women on HRT
+  group_by(racefinal, comorbidity_category) %>%
+  summarise(n = n(), .groups = "drop") %>%
+  mutate(pct = round(n / sum(n) * 100, 1)) %>%  # percent out of ALL women on HRT
+  mutate(cell = paste0(pct, "% (", n, ")")) %>%
+  select(racefinal, comorbidity_category, cell) %>%
+  tidyr::pivot_wider(names_from = comorbidity_category, values_from = cell)
+
+
+newpaperdata %>%
+  filter(hrt == 1)
+  group_by(racefinal, comorbidity_category) %>%
+  summarise(mean = mean(as.numeric(hrt), na.rm = TRUE), .groups = "drop") %>%
+  mutate(pct = round(n / sum(n) * 100, 1)) %>%  # percent out of ALL women on HRT
+  mutate(cell = paste0(pct, "% (", n, ")")) %>%
+  select(racefinal, comorbidity_category, cell) %>%
+  tidyr::pivot_wider(names_from = comorbidity_category, values_from = cell)
+
+comorbiditymean <- newpaperdata %>%
+  group_by(racefinal, comorbidity_category) %>%
+  summarise(mean = mean(as.numeric(hrt), na.rm = TRUE), n= n(), .groups = "drop") %>%
+  mutate(lcl = mean - qnorm(0.975)*sqrt(mean * (1-mean) / n))%>% 
+  mutate(ucl = mean + qnorm(0.975)*sqrt(mean * (1-mean) / n))
+
+comorbiditymean
+
+comorbiditymean_wide <- newpaperdata %>%
+  group_by(racefinal, comorbidity_category) %>%
+  summarise(
+    mean = mean(as.numeric(hrt), na.rm = TRUE),
+    n    = n(),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    lcl  = mean - qnorm(0.975) * sqrt(mean * (1 - mean) / n),
+    ucl  = mean + qnorm(0.975) * sqrt(mean * (1 - mean) / n),
+    cell = paste0(round(mean, 2), " (n=", n, ", ", round(lcl, 2), "–", round(ucl, 2), ")")
+  ) %>%
+  select(racefinal, comorbidity_category, cell) %>%
+  pivot_wider(
+    names_from  = comorbidity_category,
+    values_from = cell
+  )
+
+
+comorbiditymean_wide <- newpaperdata %>%
+  group_by(racefinal, comorbidity_category) %>%
+  summarise(
+    mean = mean(as.numeric(hrt), na.rm = TRUE),
+    n    = n(),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    lcl  = mean - qnorm(0.975) * sqrt(mean * (1 - mean) / n),
+    ucl  = mean + qnorm(0.975) * sqrt(mean * (1 - mean) / n),
+    cell = paste0(round(mean, 4), " (n=", n, ", ", round(lcl, 4), "–", round(ucl, 4), ")")
+  ) %>%
+  select(racefinal, comorbidity_category, cell) %>%
+  pivot_wider(
+    names_from  = comorbidity_category,
+    values_from = cell
+  ) %>%
+  rename(
+    "Race/Ethnicity"   = racefinal,
+    "0 Comorbidities"  = `0`,
+    "1 Comorbidity"    = `1`,
+    "2+ Comorbidities" = `2+`
+  )
+
+# Build gt table and save to HTML
+comorbiditymean_wide %>%
+  gt() %>%
+  tab_header(
+    title    = "HRT Use by Race/Ethnicity and Comorbidity Category",
+    subtitle = "Mean proportion with 95% confidence intervals"
+  ) %>%
+  tab_spanner(
+    label   = "Number of Comorbidities",
+    columns = c("0 Comorbidities", "1 Comorbidity", "2+ Comorbidities")
+  ) %>%
+  cols_align(align = "center", columns = c("0 Comorbidities", "1 Comorbidity", "2+ Comorbidities")) %>%
+  cols_align(align = "left", columns = "Race/Ethnicity") %>%
+  tab_style(
+    style = cell_text(weight = "bold"),
+    locations = cells_column_labels()
+  ) %>%
+  tab_style(
+    style = cell_text(weight = "bold"),
+    locations = cells_column_spanners()
+  ) %>%
+  tab_footnote(
+    footnote = "CI = Confidence Interval. Values shown as mean (n, 95% CI)."
+  ) %>%
+  gtsave("comorbidity_hrt_table.html")
+
+comorbiditymean_wide %>%
+  mutate(across(c("0 Comorbidities", "1 Comorbidity", "2+ Comorbidities"), ~ {
+    # Step 1: multiply all decimals by 100, force 2 decimal places
+    x <- stringr::str_replace_all(.x, "-?\\d+\\.\\d+", function(m) {
+      sprintf("%.2f", as.numeric(m) * 100)
+    })
+    # Step 2: add % to the mean (first number)
+    x <- stringr::str_replace(x, "^(-?\\d+\\.?\\d*)", "\\1%")
+    # Step 3: add % to both CI bounds
+    x <- stringr::str_replace_all(x, "(,\\s*|–)(-?\\d+\\.?\\d*)", "\\1\\2%")
+    x
+  })) %>%
+  gt() %>%
+  tab_header(
+    title    = "HRT Use by Race/Ethnicity and Comorbidity Category",
+    subtitle = "Mean percentage with 95% confidence intervals"
+  ) %>%
+  tab_spanner(
+    label   = "Number of Comorbidities",
+    columns = c("0 Comorbidities", "1 Comorbidity", "2+ Comorbidities")
+  ) %>%
+  cols_align(align = "center", columns = c("0 Comorbidities", "1 Comorbidity", "2+ Comorbidities")) %>%
+  cols_align(align = "left", columns = "Race/Ethnicity") %>%
+  tab_style(
+    style = cell_text(weight = "bold"),
+    locations = cells_column_labels()
+  ) %>%
+  tab_style(
+    style = cell_text(weight = "bold"),
+    locations = cells_column_spanners()
+  ) %>%
+  tab_footnote(
+    footnote = "CI = Confidence Interval. Values shown as mean % (n, 95% CI)."
+  ) %>%
+  gtsave("comorbidity_hrt_table.html")
+
+
+
+
+
+newpaperdata <- newpaperdata %>% mutate(MHTAges = case_when(
+  ageatfirsthrt < 45 ~ "Under 45",
+  ageatfirsthrt <= 50 ~ "45-50",
+  ageatfirsthrt <= 55 ~ "50-55",
+  ageatfirsthrt <= 60 ~ "55-60",
+  ageatfirsthrt <= 65 ~ "60-65",
+  ageatfirsthrt <= 70 ~ "65-70",
+  ageatfirsthrt <= 75 ~ "70-75",
+  ageatfirsthrt <= 80 ~ "75-80",
+  .default = "80+"))
+
+agesmean <- newpaperdata %>%
+  group_by(MHTAges) %>%
+  summarise(mean = mean(as.numeric(hrt), na.rm = TRUE), n= n(), .groups = "drop") %>%
+  mutate(lcl = mean - qnorm(0.975)*sqrt(mean * (1-mean) / n))%>% 
+  mutate(ucl = mean + qnorm(0.975)*sqrt(mean * (1-mean) / n))
+agesmean
+
+comorbiditymean <- newpaperdata %>%
+  group_by(racefinal, comorbidity_category) %>%
+  summarise(mean = mean(as.numeric(hrt), na.rm = TRUE), n= n(), .groups = "drop") %>%
+  mutate(lcl = mean - qnorm(0.975)*sqrt(mean * (1-mean) / n))%>% 
+  mutate(ucl = mean + qnorm(0.975)*sqrt(mean * (1-mean) / n))
+
+
+# Step 1: Create denominator - new patients per year
+# (assuming cleandata has one row per patient with a date they entered/turned 45)
+newpatients <- newpaperdata %>%
+  mutate(entry_year = year(adm_date_time)) %>%  # swap entry_date for whatever your date col is
+  group_by(entry_year) %>%
+  summarise(total_patients = n())
+
+# Step 2: Join denominator onto your existing yeartype table and calculate rate
+yeartype_rate <- firstprev %>%
+  group_by(hrt_year, hrttype) %>%
+  summarise(n = n(), .groups = "drop") %>%
+  left_join(newpatients, by = c("hrt_year" = "entry_year")) %>%
+  mutate(rate = (n / total_patients) * 100)
+
+# Step 3: Drop the same rows you were dropping before, then plot
+yeartype_rate[-(1:8), ] %>%
+  filter(!is.na(hrttype), hrttype != "no hrt") %>%   # drop these two
+  filter(!is.na(rate)) %>%
+  mutate(hrttype = str_to_title(hrttype)) %>%
+  ggplot(aes(x = hrt_year, y = rate, colour = hrttype, shape = hrttype, linetype = hrttype)) +
+  geom_point(size = 3) +
+  geom_smooth(se = FALSE, linewidth = 0.8) +
+  scale_colour_grey(start = 0.2, end = 0.7) +
+  scale_shape_manual(values = c(16, 17, 15, 18)) +
+  scale_linetype_manual(values = c("solid", "dashed", "dotted", "dotdash")) +
+  theme_bw(base_size = 12) +
+  labs(
+    y = "First Prescriptions per 100 New Patients",
+    x = "Year",
+    colour = "Type of MHT",
+    shape  = "Type of MHT",
+    linetype = "Type of MHT"
+  )
+
+
+
+# Build cumulative denominator
+years <- 2010:2024
+
+newpatients_cumulative <- tibble(hrt_year = years) %>%
+  mutate(total_patients = map_int(hrt_year, ~ sum(newpatients$entry_year <= .x)))
+
+# Recalculate rates
+yeartype_rate <- firstprev %>%
+  group_by(hrt_year, hrttype) %>%
+  summarise(n = n(), .groups = "drop") %>%
+  left_join(newpatients_cumulative, by = "hrt_year") %>%
+  mutate(rate = (n / total_patients) * 100)
+
+# Plot
+yeartype_rate %>%
+  filter(!is.na(hrttype), hrttype != "no hrt", !is.na(rate)) %>%
+  mutate(hrttype = str_to_title(hrttype)) %>%
+  ggplot(aes(x = hrt_year, y = rate, colour = hrttype, shape = hrttype, linetype = hrttype)) +
+  geom_point(size = 3) +
+  geom_smooth(se = FALSE, linewidth = 0.8) +
+  scale_colour_grey(start = 0.2, end = 0.7) +
+  scale_shape_manual(values = c(16, 17, 15, 18)) +
+  scale_linetype_manual(values = c("solid", "dashed", "dotted", "dotdash")) +
+  theme_bw(base_size = 12) +
+  labs(
+    y = "First Prescriptions per 100 Eligible Patients",
+    x = "Year",
+    colour = "Type of MHT",
+    shape  = "Type of MHT",
+    linetype = "Type of MHT"
+  )
+
+
+yeartype_rate <- firstprev %>%
+  group_by(hrt_year, hrttype) %>%
+  summarise(n = n(), .groups = "drop") %>%
+  left_join(newpatients_cumulative, by = "hrt_year") %>%
+  mutate(rate = (n / total_patients) * 100)
+
+yeartype_rate %>%
+  filter(!is.na(hrttype), hrttype != "no hrt", !is.na(rate)) %>%
+  mutate(hrttype = str_to_title(hrttype)) %>%
+  ggplot(aes(x = hrt_year, y = rate, colour = hrttype, shape = hrttype, linetype = hrttype)) +
+  geom_point(size = 3) +
+  geom_smooth(se = FALSE, linewidth = 0.8) +
+  scale_colour_grey(start = 0.2, end = 0.7) +
+  scale_shape_manual(values = c(16, 17, 15, 18)) +
+  scale_linetype_manual(values = c("solid", "dashed", "dotted", "dotdash")) +
+  theme_bw(base_size = 12) +
+  labs(
+    y = "First Prescriptions per 100 Eligible Patients",
+    x = "Year",
+    colour = "Type of MHT",
+    shape  = "Type of MHT",
+    linetype = "Type of MHT"
+  )
+
+
+
+newpaperdata %>% filter(hrt == 1) %>% filter(MHTAges != "Under 45") %>% ggplot(aes(x = MHTAges)) + geom_bar()
+
+
+newpaperdata %>%
+  filter(hrt == 1) %>%
+  filter(MHTAges != "Under 45") %>%
+  count(MHTAges) %>%
+  mutate(pct = n / sum(n) * 100) %>%
+  ggplot(aes(x = MHTAges, y = pct)) +
+  geom_bar(stat = "identity", width = 0.6, fill = "#3B7DBF") +
+  geom_text(
+    aes(label = paste0(round(pct, 1), "%")),
+    vjust = -0.5,
+    size  = 4
+  ) +
+  scale_y_continuous(labels = scales::percent_format(scale = 1)) +
+  labs(
+    title = "MHT Use by Age Group",
+    x     = "Age Group",
+    y     = "Percentage (%)"
+  ) +
+  theme_classic()
+newpaperdata <- newpaperdata %>% mutate(racefinal = fct_relevel(racefinal, "White"))
+
+newpaperdata$financialtype <- fct_relevel(newpaperdata$financialtype, "Commercial")
+
+mod2 <- glm(as.numeric(hrt) ~ yob1950 + racefinal+cci_adjusted + uti + I(yob1950^2) + financialtype , data = newpaperdata, family = binomial)
+
+summary(mod2
+)
+exp(confint(mod2))
+
+#predictions
+
+pred <- data.frame(yob1950 = -50:70, racefinal = "White", cci_adjusted = 0, uti = 0, financialtype = "Commercial")
+
+pred1 <- data.frame(yob1950 = 0, racefinal = "White", cci_adjusted = 0, uti = 0, financialtype = "Commercial")
+
+predict(mod2, newdata = pred1)
+
+pred2 <- predict(mod2, newdata = pred1, type = "link", se.fit = TRUE)
+
+lower_link <- pred2$fit - 1.96 * pred2$se.fit
+upper_link <- pred2$fit + 1.96 * pred2$se.fit
+prob <- plogis(pred2$fit)
+lower_prob <- plogis(lower_link)
+upper_prob <- plogis(upper_link)
+lowe
+
+```
+
